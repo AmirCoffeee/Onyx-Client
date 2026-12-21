@@ -198,8 +198,8 @@ public class SettingsScreen extends GuiScreen {
         }
         func_73731_b(field_146289_q, "Skin", field_146294_l / 2 - 150, 160, 0xFFFFFF);
         skin.func_146194_f();
-        strengthSlider.draw(field_146297_k, String.format("%.2f", strengthSlider.get()));
-        framesSlider.draw(field_146297_k, String.valueOf(Math.round(framesSlider.get())));
+        strengthSlider.draw(field_146289_q, String.format("%.2f", strengthSlider.get()));
+        framesSlider.draw(field_146289_q, String.valueOf(Math.round(framesSlider.get())));
         super.func_73863_a(mouseX, mouseY, partialTicks);
     }
 
