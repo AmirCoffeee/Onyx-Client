@@ -26,6 +26,7 @@ public class Settings {
     public static boolean fullbright = true;
     public static boolean motionBlur;
     public static int motionBlurMode = 2;
+    public static int preset;
     public static int motionBlurFrames = 3;
     public static float motionBlurStrength = 0.6F;
     public static int radius = 2;
@@ -61,7 +62,8 @@ public class Settings {
         fullbright = flag(properties, "fullbright");
         motionBlur = flag(properties, "motionBlur");
         motionBlurMode = Math.floorMod(parse(properties.getProperty("motionBlurMode", "2")), 4);
-        motionBlurFrames = Math.min(4, Math.max(1, parse(properties.getProperty("motionBlurFrames", "3"))));
+        preset = Math.floorMod(parse(properties.getProperty("preset", "0")), 4);
+        motionBlurFrames = Math.min(MotionBlur.MAX_FRAMES, Math.max(1, parse(properties.getProperty("motionBlurFrames", "3"))));
         motionBlurStrength = clamp(parseFloat(properties.getProperty("motionBlurStrength", "0.6")), 0.05F, 0.95F);
         radius = Math.floorMod(parse(properties.getProperty("radius", "2")), 4);
         accent = Math.floorMod(parse(properties.getProperty("accent")), 4);
@@ -86,6 +88,7 @@ public class Settings {
         properties.setProperty("fullbright", String.valueOf(fullbright));
         properties.setProperty("motionBlur", String.valueOf(motionBlur));
         properties.setProperty("motionBlurMode", String.valueOf(motionBlurMode));
+        properties.setProperty("preset", String.valueOf(preset));
         properties.setProperty("motionBlurFrames", String.valueOf(motionBlurFrames));
         properties.setProperty("motionBlurStrength", String.valueOf(motionBlurStrength));
         properties.setProperty("radius", String.valueOf(radius));

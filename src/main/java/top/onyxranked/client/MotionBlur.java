@@ -6,27 +6,46 @@ import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
 
 public class MotionBlur {
-    static final String[] MODE_NAMES = {"LIGHT", "MEDIUM", "STRONG", "EXTREME"};
-    static final int[][] PRESETS = {
-        {1, 35},
-        {2, 45},
-        {3, 60},
-        {4, 75}
-    };
-    private static final int MAX = 4;
+    public static final int MAX_FRAMES = 8;
+    public static final String[] MODE_NAMES = {"Shader-Free", "GLSL Shader", "Hybrid", "Velocity"};
+    public static final String[] PRESET_NAMES = {"LIGHT", "MEDIUM", "STRONG", "EXTREME"};
+    public static final int[][] PRESETS = {{1, 35}, {2, 45}, {3, 60}, {4, 75}};
 
+    private final Minecraft mc = Minecraft.func_71410_x();
     private int[] textures;
     private int write;
     private int written;
     private int lastW = -1;
     private int lastH = -1;
     private boolean supported = true;
+    private boolean shaderReady;
+    private int program;
+    private int uTex;
+    private int uVel;
+    private int uStr;
+    private int uSamp;
+    private int uKind;
+    private double px;
+    private double py;
+    private double pz;
+    private float vx;
+    private float vy;
+
+    private static final String VSH =
+        "void main(){ gl_Position = vec4(gl_Vertex.xy * 2.0 - 1.0, 0.0, 1.0); gl_TexCoord[0] = gl_MultiTexCoord0; }";
+    private static final String FSH =
+        "uniform sampler2D tex; uniform vec2 vel; uniform float str; uniform float samp; uniform int kind;" +
+        "void main(){ vec2 uv = gl_TexCoord[0].xy; vec4 base = texture2D(tex, uv);" +
+        " vec4 sum = base; float n = samp;" +
+        " for(float i=1.0;i<n;i++){ float t = i/n; vec2 o = kind==1 ? (uv-vec2(0.5))*t*str*1.5 : vel*t;" +
+        " sum += texture2D(tex, uv + o); } sum /= n;" +
+        " gl_FragColor = vec4(mix(base.rgb, sum.rgb, clamp(str,0.0,1.0)), 1.0); }";
 
     @SubscribeEvent
     public void onRender(RenderWorldLastEvent event) {
-        Minecraft mc = Minecraft.func_71410_x();
         if (!Settings.motionBlur || !supported || mc.field_71462_r != null || mc.field_71439_g == null) {
             return;
         }
@@ -46,12 +65,16 @@ public class MotionBlur {
             supported = false;
             return;
         }
+        int mode = Settings.motionBlurMode % MODE_NAMES.length;
+        if ((mode == 1 || mode == 2 || mode == 3) && !shaderReady) {
+            mode = 0;
+        }
 
         int frames = Settings.motionBlurFrames;
         if (frames < 1) {
             frames = 1;
-        } else if (frames > MAX) {
-            frames = MAX;
+        } else if (frames > MAX_FRAMES) {
+            frames = MAX_FRAMES;
         }
         float strength = Settings.motionBlurStrength;
         if (strength < 0.05F) {
@@ -60,6 +83,8 @@ public class MotionBlur {
             strength = 0.95F;
         }
 
+        computeVelocity();
+
         int cur = write;
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[cur]);
         GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
@@ -67,39 +92,29 @@ public class MotionBlur {
         int prevBinding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        boolean tex2d = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
 
         GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glMatrixMode(GL11.GL_PROJECTION);
         GL11.glPushMatrix();
         GL11.glLoadIdentity();
-        GL11.glOrtho(0.0, w, 0.0, h, -1.0, 1.0);
+        GL11.glOrtho(0.0, 1.0, 0.0, 1.0, -1.0, 1.0);
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
         GL11.glLoadIdentity();
 
-        for (int k = 1; k <= frames; k++) {
-            if (k > written) {
-                break;
-            }
-            int idx = (cur - k + MAX) % MAX;
-            float a = strength * (1.0F - (float) k / (frames + 1));
-            if (a <= 0.0F) {
-                continue;
-            }
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[idx]);
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, a);
-            GL11.glBegin(GL11.GL_QUADS);
-            GL11.glTexCoord2f(0.0F, 0.0F);
-            GL11.glVertex2f(0.0F, 0.0F);
-            GL11.glTexCoord2f(1.0F, 0.0F);
-            GL11.glVertex2f((float) w, 0.0F);
-            GL11.glTexCoord2f(1.0F, 1.0F);
-            GL11.glVertex2f((float) w, (float) h);
-            GL11.glTexCoord2f(0.0F, 1.0F);
-            GL11.glVertex2f(0.0F, (float) h);
-            GL11.glEnd();
+        if (mode == 0) {
+            copyBlend(cur, frames, strength);
+        } else if (mode == 1) {
+            shaderPass(cur, 0, vx, vy, strength, frames + 4);
+        } else if (mode == 2) {
+            copyBlend(cur, frames, strength * 0.6F);
+            shaderPass(cur, 0, vx, vy, strength, frames + 4);
+        } else {
+            shaderPass(cur, 1, 0, 0, strength, frames + 8);
         }
 
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
@@ -117,22 +132,90 @@ public class MotionBlur {
         } else {
             GL11.glDisable(GL11.GL_BLEND);
         }
+        if (tex2d) {
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+        } else {
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+        }
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevBinding);
 
-        written = written < MAX ? written + 1 : MAX;
-        write = (cur + 1) % MAX;
+        written = written < MAX_FRAMES ? written + 1 : MAX_FRAMES;
+        write = (cur + 1) % MAX_FRAMES;
     }
 
-    public static void applyPreset(int mode) {
-        int[] p = PRESETS[((mode % PRESETS.length) + PRESETS.length) % PRESETS.length];
+    private void copyBlend(int cur, int frames, float strength) {
+        for (int k = 1; k <= frames; k++) {
+            if (k > written) {
+                break;
+            }
+            int idx = (cur - k + MAX_FRAMES) % MAX_FRAMES;
+            float a = strength * (float) Math.sqrt(1.0 - (double) k / (frames + 1));
+            if (a <= 0.001F) {
+                continue;
+            }
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[idx]);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, a);
+            quad();
+        }
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    private void shaderPass(int cur, int kind, float vX, float vY, float strength, int samples) {
+        GL20.glUseProgram(program);
+        GL20.glUniform1i(uTex, 0);
+        GL20.glUniform2f(uVel, vX, vY);
+        GL20.glUniform1f(uStr, strength);
+        GL20.glUniform1f(uSamp, Math.max(2, samples));
+        GL20.glUniform1i(uKind, kind);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[cur]);
+        quad();
+        GL20.glUseProgram(0);
+    }
+
+    private void quad() {
+        GL11.glBegin(GL11.GL_QUADS);
+        GL11.glTexCoord2f(0.0F, 0.0F);
+        GL11.glVertex2f(0.0F, 0.0F);
+        GL11.glTexCoord2f(1.0F, 0.0F);
+        GL11.glVertex2f(1.0F, 0.0F);
+        GL11.glTexCoord2f(1.0F, 1.0F);
+        GL11.glVertex2f(1.0F, 1.0F);
+        GL11.glTexCoord2f(0.0F, 1.0F);
+        GL11.glVertex2f(0.0F, 1.0F);
+        GL11.glEnd();
+    }
+
+    private void computeVelocity() {
+        double x = mc.field_71439_g.field_70165_t;
+        double y = mc.field_71439_g.field_70163_u;
+        double z = mc.field_71439_g.field_70161_v;
+        double dx = x - px;
+        double dy = y - py;
+        double dz = z - pz;
+        px = x;
+        py = y;
+        pz = z;
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 1e-5) {
+            vx *= 0.8F;
+            vy *= 0.8F;
+            return;
+        }
+        float s = (float) Math.min(0.06, len * 0.012);
+        vx = (float) (dx / len) * s;
+        vy = (float) (dz / len) * s;
+    }
+
+    public static void applyPreset(int preset) {
+        int[] p = PRESETS[((preset % PRESETS.length) + PRESETS.length) % PRESETS.length];
         Settings.motionBlurFrames = p[0];
         Settings.motionBlurStrength = p[1] / 100.0F;
     }
 
     private void setup(int w, int h) {
         try {
-            textures = new int[MAX];
-            for (int i = 0; i < MAX; i++) {
+            textures = new int[MAX_FRAMES];
+            for (int i = 0; i < MAX_FRAMES; i++) {
                 textures[i] = GL11.glGenTextures();
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[i]);
                 GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
@@ -145,9 +228,35 @@ public class MotionBlur {
                 supported = false;
                 textures = null;
             }
+            buildShader();
         } catch (Throwable t) {
             supported = false;
             textures = null;
+        }
+    }
+
+    private void buildShader() {
+        try {
+            int vs = GL20.glCreateShader(GL20.GL_VERTEX_SHADER);
+            GL20.glShaderSource(vs, VSH);
+            GL20.glCompileShader(vs);
+            int fs = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
+            GL20.glShaderSource(fs, FSH);
+            GL20.glCompileShader(fs);
+            program = GL20.glCreateProgram();
+            GL20.glAttachShader(program, vs);
+            GL20.glAttachShader(program, fs);
+            GL20.glLinkProgram(program);
+            uTex = GL20.glGetUniformLocation(program, "tex");
+            uVel = GL20.glGetUniformLocation(program, "vel");
+            uStr = GL20.glGetUniformLocation(program, "str");
+            uSamp = GL20.glGetUniformLocation(program, "samp");
+            uKind = GL20.glGetUniformLocation(program, "kind");
+            shaderReady = program != 0;
+            GL20.glDeleteShader(vs);
+            GL20.glDeleteShader(fs);
+        } catch (Throwable t) {
+            shaderReady = false;
         }
     }
 }
