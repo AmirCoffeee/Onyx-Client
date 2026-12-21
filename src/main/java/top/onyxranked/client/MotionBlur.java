@@ -13,6 +13,7 @@ public class MotionBlur {
     public static final String[] MODE_NAMES = {"Shader-Free", "GLSL Shader", "Hybrid", "Velocity"};
     public static final String[] PRESET_NAMES = {"LIGHT", "MEDIUM", "STRONG", "EXTREME"};
     public static final int[][] PRESETS = {{1, 35}, {2, 45}, {3, 60}, {4, 75}};
+    private static final int MAX_TAPS = 16;
 
     private final Minecraft mc = Minecraft.func_71410_x();
     private int[] textures;
@@ -39,9 +40,10 @@ public class MotionBlur {
     private static final String FSH =
         "uniform sampler2D tex; uniform vec2 vel; uniform float str; uniform float samp; uniform int kind;" +
         "void main(){ vec2 uv = gl_TexCoord[0].xy; vec4 base = texture2D(tex, uv);" +
-        " vec4 sum = base; float n = samp;" +
-        " for(float i=1.0;i<n;i++){ float t = i/n; vec2 o = kind==1 ? (uv-vec2(0.5))*t*str*1.5 : vel*t;" +
-        " sum += texture2D(tex, uv + o); } sum /= n;" +
+        " vec4 sum = vec4(0.0); float c = 0.0;" +
+        " for(int i=0;i<" + MAX_TAPS + ";i++){ if(float(i) >= samp) break;" +
+        " float t = (float(i)+1.0)/samp; vec2 o = kind==1 ? (uv-vec2(0.5))*t*str*1.2 : vel*t;" +
+        " sum += texture2D(tex, uv + o); c += 1.0; } sum /= max(c,1.0);" +
         " gl_FragColor = vec4(mix(base.rgb, sum.rgb, clamp(str,0.0,1.0)), 1.0); }";
 
     @SubscribeEvent
@@ -66,7 +68,7 @@ public class MotionBlur {
             return;
         }
         int mode = Settings.motionBlurMode % MODE_NAMES.length;
-        if ((mode == 1 || mode == 2 || mode == 3) && !shaderReady) {
+        if (mode != 0 && !shaderReady) {
             mode = 0;
         }
 
@@ -109,12 +111,12 @@ public class MotionBlur {
         if (mode == 0) {
             copyBlend(cur, frames, strength);
         } else if (mode == 1) {
-            shaderPass(cur, 0, vx, vy, strength, frames + 4);
+            shaderPass(cur, 0, vx, vy, strength, Math.min(MAX_TAPS, frames + 4));
         } else if (mode == 2) {
-            copyBlend(cur, frames, strength * 0.6F);
-            shaderPass(cur, 0, vx, vy, strength, frames + 4);
+            shaderPass(cur, 0, vx, vy, strength, Math.min(MAX_TAPS, frames + 4));
+            copyBlend(cur, frames, strength * 0.5F);
         } else {
-            shaderPass(cur, 1, 0, 0, strength, frames + 8);
+            shaderPass(cur, 1, 0, 0, strength, Math.min(MAX_TAPS, frames + 8));
         }
 
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
@@ -227,8 +229,11 @@ public class MotionBlur {
             if (GL11.glGetError() != GL11.GL_NO_ERROR) {
                 supported = false;
                 textures = null;
+                return;
             }
-            buildShader();
+            if (program == 0) {
+                buildShader();
+            }
         } catch (Throwable t) {
             supported = false;
             textures = null;
@@ -243,16 +248,24 @@ public class MotionBlur {
             int fs = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
             GL20.glShaderSource(fs, FSH);
             GL20.glCompileShader(fs);
-            program = GL20.glCreateProgram();
-            GL20.glAttachShader(program, vs);
-            GL20.glAttachShader(program, fs);
-            GL20.glLinkProgram(program);
-            uTex = GL20.glGetUniformLocation(program, "tex");
-            uVel = GL20.glGetUniformLocation(program, "vel");
-            uStr = GL20.glGetUniformLocation(program, "str");
-            uSamp = GL20.glGetUniformLocation(program, "samp");
-            uKind = GL20.glGetUniformLocation(program, "kind");
-            shaderReady = program != 0;
+            int p = GL20.glCreateProgram();
+            GL20.glAttachShader(p, vs);
+            GL20.glAttachShader(p, fs);
+            GL20.glLinkProgram(p);
+            boolean ok = GL20.glGetShaderi(vs, GL20.GL_COMPILE_STATUS) != 0
+                && GL20.glGetShaderi(fs, GL20.GL_COMPILE_STATUS) != 0
+                && GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) != 0;
+            if (ok) {
+                program = p;
+                uTex = GL20.glGetUniformLocation(program, "tex");
+                uVel = GL20.glGetUniformLocation(program, "vel");
+                uStr = GL20.glGetUniformLocation(program, "str");
+                uSamp = GL20.glGetUniformLocation(program, "samp");
+                uKind = GL20.glGetUniformLocation(program, "kind");
+                shaderReady = true;
+            } else {
+                shaderReady = false;
+            }
             GL20.glDeleteShader(vs);
             GL20.glDeleteShader(fs);
         } catch (Throwable t) {
