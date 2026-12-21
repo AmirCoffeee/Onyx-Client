@@ -48,7 +48,10 @@ public class MotionBlur {
 
     @SubscribeEvent
     public void onRender(RenderWorldLastEvent event) {
-        if (!Settings.motionBlur || !supported || mc.field_71462_r != null || mc.field_71439_g == null) {
+        if (!Settings.motionBlur || !supported || mc.field_71439_g == null) {
+            return;
+        }
+        if (mc.field_71462_r != null && !Settings.motionBlurMenus) {
             return;
         }
         int w = Display.getWidth();
