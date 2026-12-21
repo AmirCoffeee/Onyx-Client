@@ -7,18 +7,22 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 
 public class MotionBlur {
-    public static final int MAX_FRAMES = 16;
+    public static final int MAX_FRAMES = 300;
     public static final String[] MODE_NAMES = {"Shader-Free", "GLSL Shader", "Hybrid", "Velocity"};
     public static final String[] PRESET_NAMES = {"LIGHT", "MEDIUM", "STRONG", "EXTREME"};
-    public static final int[][] PRESETS = {{1, 35}, {2, 45}, {3, 60}, {4, 75}};
+    public static final int[][] PRESETS = {{8, 30}, {20, 50}, {80, 80}, {200, 150}};
     private static final int MAX_TAPS = 24;
 
     private final Minecraft mc = Minecraft.func_71410_x();
-    private int[] textures;
-    private int write;
-    private int written;
+    private int currentTex;
+    private int accumReadTex;
+    private int accumWriteTex;
+    private int fboRead;
+    private int fboWrite;
+    private boolean primed;
     private int lastW = -1;
     private int lastH = -1;
     private boolean supported = true;
@@ -59,14 +63,12 @@ public class MotionBlur {
         if (w <= 0 || h <= 0) {
             return;
         }
-        if (textures == null || w != lastW || h != lastH) {
+        if (currentTex == 0 || w != lastW || h != lastH) {
             setup(w, h);
             lastW = w;
             lastH = h;
-            written = 0;
-            write = 0;
         }
-        if (textures == null) {
+        if (currentTex == 0) {
             supported = false;
             return;
         }
@@ -84,49 +86,68 @@ public class MotionBlur {
         float strength = Settings.motionBlurStrength;
         if (strength < 0.05F) {
             strength = 0.05F;
-        } else if (strength > 1.0F) {
-            strength = 1.0F;
+        } else if (strength > 2.0F) {
+            strength = 2.0F;
         }
 
         computeVelocity();
 
-        int cur = write;
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[cur]);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, currentTex);
         GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
 
-        int prevBinding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        float k = 1.0F / (float) frames;
+        if (mode == 0) {
+            k = k / (1.0F + strength * 2.0F);
+        }
+        if (!primed) {
+            k = 1.0F;
+            primed = true;
+        }
+
+        int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        int prevFb = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+        int prevProg = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean tex2d = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
 
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glEnable(GL11.GL_TEXTURE_2D);
+
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fboWrite);
+        GL11.glViewport(0, 0, w, h);
+        GL11.glClearColor(0.0F, 0.0F, 0.0F, 0.0F);
+        GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+        setupOrtho();
+        GL11.glDisable(GL11.GL_BLEND);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, accumReadTex);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        quad();
         GL11.glEnable(GL11.GL_BLEND);
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
-        GL11.glMatrixMode(GL11.GL_PROJECTION);
-        GL11.glPushMatrix();
-        GL11.glLoadIdentity();
-        GL11.glOrtho(0.0, 1.0, 0.0, 1.0, -1.0, 1.0);
-        GL11.glMatrixMode(GL11.GL_MODELVIEW);
-        GL11.glPushMatrix();
-        GL11.glLoadIdentity();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, currentTex);
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, k);
+        quad();
+
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+        GL11.glViewport(0, 0, w, h);
+        GL11.glDisable(GL11.GL_BLEND);
+        setupOrtho();
 
         if (mode == 0) {
-            copyBlend(cur, frames, strength);
+            drawTex(accumWriteTex);
         } else if (mode == 1) {
-            shaderPass(cur, 0, vx, vy, strength, Math.min(MAX_TAPS, frames + 4));
+            shaderPass(accumWriteTex, 0, vx, vy, strength, MAX_TAPS);
         } else if (mode == 2) {
-            shaderPass(cur, 0, vx, vy, strength, Math.min(MAX_TAPS, frames + 4));
-            copyBlend(cur, frames, strength * 0.5F);
+            shaderPass(accumWriteTex, 0, vx, vy, strength, MAX_TAPS);
+            shaderPass(accumWriteTex, 0, vx, vy, strength, MAX_TAPS);
         } else {
-            shaderPass(cur, 1, 0, 0, strength, Math.min(MAX_TAPS, frames + 8));
+            shaderPass(accumWriteTex, 1, vx, vy, strength, MAX_TAPS);
         }
 
-        GL11.glMatrixMode(GL11.GL_MODELVIEW);
-        GL11.glPopMatrix();
-        GL11.glMatrixMode(GL11.GL_PROJECTION);
-        GL11.glPopMatrix();
-        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex);
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevFb);
+        GL20.glUseProgram(prevProg);
         if (depth) {
             GL11.glEnable(GL11.GL_DEPTH_TEST);
         } else {
@@ -142,37 +163,29 @@ public class MotionBlur {
         } else {
             GL11.glDisable(GL11.GL_TEXTURE_2D);
         }
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevBinding);
 
-        written = written < MAX_FRAMES ? written + 1 : MAX_FRAMES;
-        write = (cur + 1) % MAX_FRAMES;
+        int t = accumReadTex;
+        accumReadTex = accumWriteTex;
+        accumWriteTex = t;
+        int f = fboRead;
+        fboRead = fboWrite;
+        fboWrite = f;
     }
 
-    private void copyBlend(int cur, int frames, float strength) {
-        for (int k = 1; k <= frames; k++) {
-            if (k > written) {
-                break;
-            }
-            int idx = (cur - k + MAX_FRAMES) % MAX_FRAMES;
-            float a = strength * (float) Math.sqrt(1.0 - (double) k / (frames + 1));
-            if (a <= 0.001F) {
-                continue;
-            }
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[idx]);
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, a);
-            quad();
-        }
+    private void drawTex(int tex) {
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
         GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        quad();
     }
 
-    private void shaderPass(int cur, int kind, float vX, float vY, float strength, int samples) {
+    private void shaderPass(int tex, int kind, float vX, float vY, float strength, int samples) {
         GL20.glUseProgram(program);
         GL20.glUniform1i(uTex, 0);
         GL20.glUniform2f(uVel, vX, vY);
         GL20.glUniform1f(uStr, strength);
         GL20.glUniform1f(uSamp, Math.max(2, samples));
         GL20.glUniform1i(uKind, kind);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[cur]);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
         quad();
         GL20.glUseProgram(0);
     }
@@ -188,6 +201,14 @@ public class MotionBlur {
         GL11.glTexCoord2f(0.0F, 1.0F);
         GL11.glVertex2f(0.0F, 1.0F);
         GL11.glEnd();
+    }
+
+    private void setupOrtho() {
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glLoadIdentity();
+        GL11.glOrtho(0.0, 1.0, 0.0, 1.0, -1.0, 1.0);
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glLoadIdentity();
     }
 
     private void computeVelocity() {
@@ -219,27 +240,67 @@ public class MotionBlur {
 
     private void setup(int w, int h) {
         try {
-            textures = new int[MAX_FRAMES];
-            for (int i = 0; i < MAX_FRAMES; i++) {
-                textures[i] = GL11.glGenTextures();
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, textures[i]);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_CLAMP);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
-                GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, w, h, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
-            }
-            if (GL11.glGetError() != GL11.GL_NO_ERROR) {
+            deleteOld();
+            currentTex = GL11.glGenTextures();
+            makeTex(currentTex, w, h);
+            accumReadTex = GL11.glGenTextures();
+            makeTex(accumReadTex, w, h);
+            accumWriteTex = GL11.glGenTextures();
+            makeTex(accumWriteTex, w, h);
+            fboRead = GL30.glGenFramebuffers();
+            attach(fboRead, accumReadTex);
+            fboWrite = GL30.glGenFramebuffers();
+            attach(fboWrite, accumWriteTex);
+            if (GL11.glGetError() != GL11.GL_NO_ERROR
+                || GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) {
                 supported = false;
-                textures = null;
+                deleteOld();
                 return;
             }
             if (program == 0) {
                 buildShader();
             }
+            primed = false;
         } catch (Throwable t) {
             supported = false;
-            textures = null;
+            deleteOld();
+        }
+    }
+
+    private void makeTex(int tex, int w, int h) {
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_CLAMP);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, w, h, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+    }
+
+    private void attach(int fbo, int tex) {
+        GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
+        GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, tex, 0);
+    }
+
+    private void deleteOld() {
+        if (currentTex != 0) {
+            GL11.glDeleteTextures(currentTex);
+            currentTex = 0;
+        }
+        if (accumReadTex != 0) {
+            GL11.glDeleteTextures(accumReadTex);
+            accumReadTex = 0;
+        }
+        if (accumWriteTex != 0) {
+            GL11.glDeleteTextures(accumWriteTex);
+            accumWriteTex = 0;
+        }
+        if (fboRead != 0) {
+            GL30.glDeleteFramebuffers(fboRead);
+            fboRead = 0;
+        }
+        if (fboWrite != 0) {
+            GL30.glDeleteFramebuffers(fboWrite);
+            fboWrite = 0;
         }
     }
 
