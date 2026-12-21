@@ -14,7 +14,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import paulscode.sound.SoundSystem;
 
-public class SoundFix {
+public final class SoundFix {
     private static final int DELAY = 40;
     private final Deque<Pending> pending = new ArrayDeque<Pending>();
     private int tick;
@@ -25,12 +25,9 @@ public class SoundFix {
         if (mc.func_71356_B() && mc.field_71462_r != null && mc.field_71462_r.func_73868_f()) {
             return;
         }
-        // Never let a sound cleanup failure escape into the Forge event bus:
-        // an exception thrown from a listener is reported as a FATAL crash.
         try {
             purge(mc.func_147118_V());
         } catch (Throwable t) {
-            // Ignored: worst case a finished source stays queued until the next GUI opens.
         }
     }
 
@@ -43,14 +40,6 @@ public class SoundFix {
         if (pending.isEmpty() || tick - pending.peek().tick < DELAY) {
             return;
         }
-        // Resolve the *current* SoundSystem instead of trusting the instance captured
-        // at purge time. Every resource reload (F3+T, language reload, and OptiFine
-        // shader loads, which reload resources and rebuild the sound system) shuts
-        // the old SoundSystem down via cleanup() -- which nulls its commandThread --
-        // and creates a new one. Calling removeSource() on that dead instance throws
-        // a NullPointerException at SoundSystem.java:1258 (commandThread.interrupt()).
-        // Entries queued for a previous SoundSystem generation are simply dropped:
-        // cleanup() has already destroyed their sources.
         SoundSystem current = resolveCurrentSystem();
         while (!pending.isEmpty() && tick - pending.peek().tick >= DELAY) {
             Pending next = pending.poll();
@@ -60,7 +49,6 @@ public class SoundFix {
             try {
                 current.removeSource(next.id);
             } catch (Throwable t) {
-                // Ignored (see onOpen): a failed removal must never crash the game.
             }
         }
     }
@@ -90,8 +78,6 @@ public class SoundFix {
             try {
                 isPlaying = system.playing(id);
             } catch (Throwable t) {
-                // The sound system may be mid-reload (shutting down / being rebuilt);
-                // skip this entry instead of propagating the failure.
                 continue;
             }
             if (!isPlaying) {
@@ -147,9 +133,7 @@ public class SoundFix {
         return entry.getKey() instanceof String && !(entry.getValue() instanceof Integer);
     }
 
-    private static class Pending {
-        // Kept only to identify which SoundSystem generation this entry belongs to;
-        // it is never invoked on unless it is still the live system (see onTick).
+    private static final class Pending {
         private final SoundSystem system;
         private final String id;
         private final int tick;
