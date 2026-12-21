@@ -5,7 +5,6 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
 
 public class SettingsScreen extends GuiScreen {
     private final GuiTextField[] texts = new GuiTextField[Settings.SLOTS];
@@ -17,12 +16,11 @@ public class SettingsScreen extends GuiScreen {
     private GuiButton fullbright;
     private GuiButton motionBlur;
     private GuiButton mbMode;
-    private GuiButton mbPreset;
-    private SliderButton strengthSlider;
-    private SliderButton framesSlider;
+    private GuiButton mbStrDown;
+    private GuiButton mbStrUp;
+    private GuiButton mbFrDown;
+    private GuiButton mbFrUp;
     private int waiting = -1;
-    private int drag = -1;
-    private int lastMX;
 
     @Override
     public void func_73866_w_() {
@@ -37,38 +35,32 @@ public class SettingsScreen extends GuiScreen {
             texts[i].func_146203_f(100);
             texts[i].func_146180_a(Settings.TEXTS[i]);
         }
-        skin = new GuiTextField(Settings.SLOTS, field_146289_q, left + 36, 166, 264, 16);
+        skin = new GuiTextField(Settings.SLOTS, field_146289_q, left + 36, 162, 264, 16);
         skin.func_146203_f(256);
         skin.func_146180_a(Settings.skinPath);
-        slim = new GuiButton(10, left, 190, 96, 20, "");
-        culling = new GuiButton(11, left + 100, 190, 96, 20, "");
-        borderless = new GuiButton(14, left, 214, 198, 20, "");
-        fullbright = new GuiButton(15, left, 238, 198, 20, "");
-        motionBlur = new GuiButton(16, left, 280, 96, 20, "");
-        mbMode = new GuiButton(17, left + 100, 280, 96, 20, "");
-        mbPreset = new GuiButton(22, left + 200, 280, 96, 20, "");
+        slim = new GuiButton(10, left, 184, 96, 20, "");
+        culling = new GuiButton(11, left + 102, 184, 96, 20, "");
+        borderless = new GuiButton(14, left, 208, 198, 20, "");
         field_146292_n.add(slim);
         field_146292_n.add(culling);
         field_146292_n.add(borderless);
+        fullbright = new GuiButton(15, left, 232, 198, 20, "");
         field_146292_n.add(fullbright);
+        motionBlur = new GuiButton(16, left, 256, 96, 20, "");
+        mbMode = new GuiButton(17, left + 102, 256, 96, 20, "");
+        mbStrDown = new GuiButton(18, left, 280, 64, 20, "-");
+        mbStrUp = new GuiButton(19, left + 68, 280, 64, 20, "+");
+        mbFrDown = new GuiButton(20, left + 136, 280, 64, 20, "-");
+        mbFrUp = new GuiButton(21, left + 204, 280, 64, 20, "+");
         field_146292_n.add(motionBlur);
         field_146292_n.add(mbMode);
-        field_146292_n.add(mbPreset);
-        field_146292_n.add(new GuiButton(12, left, 360, 96, 20, "THEME"));
-        field_146292_n.add(new GuiButton(13, left + 100, 360, 96, 20, "DONE"));
-        strengthSlider = new SliderButton(left, 312, 300, 10, "Strength", norm(Settings.motionBlurStrength, 0.05F, 0.95F), 0.05F, 0.95F);
-        framesSlider = new SliderButton(left, 340, 300, 10, "Frames", norm(Settings.motionBlurFrames, 1, MotionBlur.MAX_FRAMES), 1, MotionBlur.MAX_FRAMES);
+        field_146292_n.add(mbStrDown);
+        field_146292_n.add(mbStrUp);
+        field_146292_n.add(mbFrDown);
+        field_146292_n.add(mbFrUp);
+        field_146292_n.add(new GuiButton(12, left + 204, 184, 96, 20, "THEME"));
+        field_146292_n.add(new GuiButton(13, left + 204, 208, 96, 20, "DONE"));
         refresh();
-    }
-
-    private static float norm(float v, float min, float max) {
-        float t = (v - min) / (max - min);
-        return t < 0.0F ? 0.0F : (t > 1.0F ? 1.0F : t);
-    }
-
-    private void syncSliders() {
-        strengthSlider.set(Settings.motionBlurStrength);
-        framesSlider.set(Settings.motionBlurFrames);
     }
 
     private void refresh() {
@@ -80,9 +72,8 @@ public class SettingsScreen extends GuiScreen {
         culling.field_146126_j = "CULLING: " + (Settings.culling ? "ON" : "OFF");
         borderless.field_146126_j = "BORDERLESS: " + (Settings.borderless ? "ON" : "OFF");
         fullbright.field_146126_j = "FULLBRIGHT: " + (Settings.fullbright ? "ON" : "OFF");
-        motionBlur.field_146126_j = "MB: " + (Settings.motionBlur ? "ON" : "OFF");
-        mbMode.field_146126_j = "MODE: " + MotionBlur.MODE_NAMES[Settings.motionBlurMode % MotionBlur.MODE_NAMES.length];
-        mbPreset.field_146126_j = "PRESET: " + MotionBlur.PRESET_NAMES[Settings.preset % MotionBlur.PRESET_NAMES.length];
+        motionBlur.field_146126_j = "MOTION BLUR: " + (Settings.motionBlur ? "ON" : "OFF");
+        mbMode.field_146126_j = "MB MODE: " + MotionBlur.MODE_NAMES[Settings.motionBlurMode % MotionBlur.MODE_NAMES.length];
     }
 
     private void sync() {
@@ -109,10 +100,15 @@ public class SettingsScreen extends GuiScreen {
             Settings.motionBlur = !Settings.motionBlur;
         } else if (id == 17) {
             Settings.motionBlurMode = (Settings.motionBlurMode + 1) % MotionBlur.MODE_NAMES.length;
-        } else if (id == 22) {
-            Settings.preset = (Settings.preset + 1) % MotionBlur.PRESET_NAMES.length;
-            MotionBlur.applyPreset(Settings.preset);
-            syncSliders();
+            MotionBlur.applyPreset(Settings.motionBlurMode);
+        } else if (id == 18) {
+            Settings.motionBlurStrength = clamp(Settings.motionBlurStrength - 0.05F, 0.05F, 0.95F);
+        } else if (id == 19) {
+            Settings.motionBlurStrength = clamp(Settings.motionBlurStrength + 0.05F, 0.05F, 0.95F);
+        } else if (id == 20) {
+            Settings.motionBlurFrames = Math.min(MotionBlur.MAX_FRAMES, Math.max(1, Settings.motionBlurFrames - 1));
+        } else if (id == 21) {
+            Settings.motionBlurFrames = Math.min(MotionBlur.MAX_FRAMES, Math.max(1, Settings.motionBlurFrames + 1));
         } else if (id == 12) {
             field_146297_k.func_147108_a(new ThemeScreen());
             return;
@@ -146,15 +142,6 @@ public class SettingsScreen extends GuiScreen {
 
     @Override
     protected void func_73864_a(int mouseX, int mouseY, int mouseButton) throws IOException {
-        if (mouseButton == 0 && strengthSlider.inside(mouseX, mouseY)) {
-            drag = 0;
-            strengthSlider.fromMouse(mouseX);
-            applySliders();
-        } else if (mouseButton == 0 && framesSlider.inside(mouseX, mouseY)) {
-            drag = 1;
-            framesSlider.fromMouse(mouseX);
-            applySliders();
-        }
         super.func_73864_a(mouseX, mouseY, mouseButton);
         for (GuiTextField field : texts) {
             field.func_146192_a(mouseX, mouseY, mouseButton);
@@ -162,26 +149,8 @@ public class SettingsScreen extends GuiScreen {
         skin.func_146192_a(mouseX, mouseY, mouseButton);
     }
 
-    private void applySliders() {
-        if (drag == 0) {
-            Settings.motionBlurStrength = clamp(strengthSlider.get(), 0.05F, 0.95F);
-        } else if (drag == 1) {
-            Settings.motionBlurFrames = Math.min(MotionBlur.MAX_FRAMES, Math.max(1, Math.round(framesSlider.get())));
-        }
-    }
-
     @Override
     public void func_73876_c() {
-        if (drag >= 0 && Mouse.isButtonDown(0)) {
-            if (drag == 0) {
-                strengthSlider.fromMouse(lastMX);
-            } else if (drag == 1) {
-                framesSlider.fromMouse(lastMX);
-            }
-            applySliders();
-        } else if (drag >= 0) {
-            drag = -1;
-        }
         for (GuiTextField field : texts) {
             field.func_146178_a();
         }
@@ -190,16 +159,14 @@ public class SettingsScreen extends GuiScreen {
 
     @Override
     public void func_73863_a(int mouseX, int mouseY, float partialTicks) {
-        lastMX = mouseX;
         func_146276_q_();
         func_73732_a(field_146289_q, "NOVOID SETTINGS", field_146294_l / 2, 10, 0xE0475B);
         for (GuiTextField field : texts) {
             field.func_146194_f();
         }
-        func_73731_b(field_146289_q, "Skin", field_146294_l / 2 - 150, 160, 0xFFFFFF);
+        func_73731_b(field_146289_q, "Skin", field_146294_l / 2 - 150, 166, 0xFFFFFF);
         skin.func_146194_f();
-        strengthSlider.draw(field_146289_q, String.format("%.2f", strengthSlider.get()));
-        framesSlider.draw(field_146289_q, String.valueOf(Math.round(framesSlider.get())));
+        func_73731_b(field_146289_q, "Mode " + MotionBlur.MODE_NAMES[Settings.motionBlurMode % MotionBlur.MODE_NAMES.length] + "   Strength " + String.format("%.2f", Settings.motionBlurStrength) + "   Frames " + Settings.motionBlurFrames, field_146294_l / 2, 306, 0xCCCCCC);
         super.func_73863_a(mouseX, mouseY, partialTicks);
     }
 

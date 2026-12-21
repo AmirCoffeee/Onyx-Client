@@ -61,9 +61,9 @@ public class Theme {
             graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             int alpha = ALPHAS[Settings.opacity];
             Color accent = new Color(accent());
-            paint(graphics, scale, 46, new Color(96, 98, 112, 255), new Color(180, 182, 198, alpha));
-            paint(graphics, scale, 66, new Color(120, 122, 138, 255), new Color(220, 222, 238, alpha));
-            paint(graphics, scale, 86, new Color(accent.getRed(), accent.getGreen(), accent.getBlue(), 255), new Color(255, 255, 255, alpha));
+            paint(graphics, scale, 46, new Color(8, 8, 10, alpha), new Color(70, 70, 78, 255));
+            paint(graphics, scale, 66, new Color(30, 30, 38, alpha), new Color(255, 255, 255, 110));
+            paint(graphics, scale, 86, new Color(accent.getRed() / 2, accent.getGreen() / 2, accent.getBlue() / 2, alpha), accent);
         }
         graphics.dispose();
         upload(location, image);
