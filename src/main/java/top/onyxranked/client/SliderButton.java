@@ -1,6 +1,6 @@
 package top.onyxranked.client;
 
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 
 public class SliderButton {
@@ -42,11 +42,11 @@ public class SliderButton {
         value = t < 0.0F ? 0.0F : (t > 1.0F ? 1.0F : t);
     }
 
-    public void draw(Minecraft mc, String valueText) {
+    public void draw(FontRenderer font, String valueText) {
         int kx = (int) (x + value * w);
         Gui.func_73734_a(x, y + h / 2 - 1, x + w, y + h / 2 + 1, 0xFF3A3A3A);
         Gui.func_73734_a(kx - 3, y, kx + 3, y + h, 0xFFE0475B);
-        mc.field_146289_q.func_175245_a(label, x, y - 12, 0xFFFFFFFF);
-        mc.field_146289_q.func_175245_a(valueText, x + w - 36, y - 12, 0xFFCCCCCC);
+        font.func_175245_a(label, x, y - 12, 0xFFFFFFFF);
+        font.func_175245_a(valueText, x + w - 36, y - 12, 0xFFCCCCCC);
     }
 }
