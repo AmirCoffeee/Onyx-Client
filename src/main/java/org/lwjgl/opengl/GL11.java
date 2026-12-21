@@ -8,6 +8,10 @@ public class GL11 {
     public static final int GL_UNSIGNED_BYTE = 0;
     public static final int GL_LINEAR = 0;
     public static final int GL_CLAMP = 0;
+    public static final int GL_TEXTURE_MIN_FILTER = 0;
+    public static final int GL_TEXTURE_MAG_FILTER = 0;
+    public static final int GL_TEXTURE_WRAP_S = 0;
+    public static final int GL_TEXTURE_WRAP_T = 0;
     public static final int GL_BLEND = 0;
     public static final int GL_SRC_ALPHA = 0;
     public static final int GL_ONE_MINUS_SRC_ALPHA = 0;
