@@ -1,4 +1,4 @@
-package ir.local.novoid;
+package top.onyxranked.client;
 
 import java.lang.reflect.Field;
 import java.util.ArrayDeque;

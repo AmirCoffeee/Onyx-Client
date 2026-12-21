@@ -1,4 +1,4 @@
-package ir.local.novoid;
+package top.onyxranked.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;

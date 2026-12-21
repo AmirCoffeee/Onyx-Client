@@ -1,4 +1,4 @@
-package ir.local.novoid;
+package top.onyxranked.client;
 
 import java.io.File;
 import java.io.IOException;

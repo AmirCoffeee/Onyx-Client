@@ -1,4 +1,4 @@
-package ir.local.novoid;
+package top.onyxranked.client;
 
 import java.awt.image.BufferedImage;
 import java.io.File;

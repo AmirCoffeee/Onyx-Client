@@ -1,6 +1,6 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
-  <groupId>ir.local</groupId>
+  <groupId>top.onyxranked</groupId>
   <artifactId>novoid</artifactId>
   <version>1.0</version>
   <properties>

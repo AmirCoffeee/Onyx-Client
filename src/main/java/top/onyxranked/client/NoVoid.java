@@ -1,4 +1,4 @@
-package ir.local.novoid;
+package top.onyxranked.client;
 
 import net.minecraft.world.WorldType;
 import net.minecraftforge.common.MinecraftForge;
