@@ -106,6 +106,7 @@ public class SettingsScreen extends GuiScreen {
         } else if (id == 17) {
             Settings.motionBlurMode = (Settings.motionBlurMode + 1) % MotionBlur.MODE_NAMES.length;
             MotionBlur.applyPreset(Settings.motionBlurMode);
+            MotionBlur.reset();
         } else if (id == 23) {
             Settings.motionBlurMenus = !Settings.motionBlurMenus;
         } else if (id == 18) {

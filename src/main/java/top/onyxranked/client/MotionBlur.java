@@ -10,10 +10,11 @@ import org.lwjgl.opengl.GL20;
 
 public class MotionBlur {
     public static final int MAX_FRAMES = 300;
-    public static final String[] MODE_NAMES = {"Shader-Free", "GLSL Shader", "Hybrid", "Velocity"};
+    public static final String[] MODE_NAMES = {"Shader-Free", "GLSL Shader", "Hybrid", "Velocity", "Sol Blur"};
     public static final String[] PRESET_NAMES = {"LIGHT", "MEDIUM", "STRONG", "EXTREME"};
     public static final int[][] PRESETS = {{8, 30}, {20, 50}, {80, 80}, {200, 150}};
     private static final int MAX_TAPS = 24;
+    private static final int MAX_BOX = 12;
 
     private final Minecraft mc = Minecraft.func_71410_x();
     private int currentTex;
@@ -30,6 +31,10 @@ public class MotionBlur {
     private int uStr;
     private int uSamp;
     private int uKind;
+    private int boxProgram;
+    private int bTex;
+    private int bTexel;
+    private int bRadius;
     private double px;
     private double py;
     private double pz;
@@ -46,6 +51,13 @@ public class MotionBlur {
         " float t = (float(i)+1.0)/samp; vec2 o = kind==1 ? (uv-vec2(0.5))*t*str*1.2 : vel*t*str*4.0;" +
         " sum += texture2D(tex, uv + o); c += 1.0; } sum /= max(c,1.0);" +
         " gl_FragColor = vec4(mix(base.rgb, sum.rgb, clamp(str,0.0,1.0)), 1.0); }";
+    private static final String BOX_FSH =
+        "uniform sampler2D tex; uniform vec2 texel; uniform float radius;" +
+        "void main(){ vec4 s = vec4(0.0); float n = 0.0;" +
+        " for(int x=-" + MAX_BOX + ";x<=" + MAX_BOX + ";x++){ if(float(x) > radius) break; if(float(x) < -radius) continue;" +
+        "  for(int y=-" + MAX_BOX + ";y<=" + MAX_BOX + ";y++){ if(float(y) > radius) break; if(float(y) < -radius) continue;" +
+        "   s += texture2D(tex, gl_TexCoord[0].xy + texel*vec2(float(x), float(y))); n += 1.0; } }" +
+        " gl_FragColor = s / max(n, 1.0); }";
 
     public static void reset() {
         requestedReset = true;
@@ -75,7 +87,11 @@ public class MotionBlur {
             return;
         }
         int mode = Settings.motionBlurMode % MODE_NAMES.length;
-        if (mode != 0 && !shaderReady) {
+        if (mode == 4) {
+            if (boxProgram == 0) {
+                mode = 0;
+            }
+        } else if (mode != 0 && !shaderReady) {
             mode = 0;
         }
 
@@ -97,15 +113,6 @@ public class MotionBlur {
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, currentTex);
         GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
 
-        float k = 1.0F / (float) frames;
-        if (mode == 0) {
-            k = k / (1.0F + strength * 2.0F);
-        }
-        if (!primed) {
-            k = 1.0F;
-            primed = true;
-        }
-
         int prevTex = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
@@ -113,8 +120,6 @@ public class MotionBlur {
 
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
 
         GL11.glMatrixMode(GL11.GL_PROJECTION);
         GL11.glPushMatrix();
@@ -124,25 +129,38 @@ public class MotionBlur {
         GL11.glPushMatrix();
         GL11.glLoadIdentity();
 
-        GL11.glDisable(GL11.GL_BLEND);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, accumTex);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        quad();
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, currentTex);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, k);
-        quad();
-
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, accumTex);
-        GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
-
-        if (mode == 1) {
-            shaderPass(accumTex, 0, vx, vy, strength, MAX_TAPS);
-        } else if (mode == 2) {
-            shaderPass(accumTex, 0, vx, vy, strength, MAX_TAPS);
-            shaderPass(accumTex, 0, vx, vy, strength, MAX_TAPS);
-        } else if (mode == 3) {
-            shaderPass(accumTex, 1, vx, vy, strength, MAX_TAPS);
+        if (mode == 4) {
+            float radius = Math.min(MAX_BOX, Math.max(2.0F, 2.0F + strength * 5.0F + (float) frames / 40.0F));
+            GL11.glDisable(GL11.GL_BLEND);
+            boxBlurPass(currentTex, radius, w, h);
+        } else {
+            float k = 1.0F / (float) frames;
+            if (mode == 0) {
+                k = k / (1.0F + strength * 2.0F);
+            }
+            if (!primed) {
+                k = 1.0F;
+                primed = true;
+            }
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glDisable(GL11.GL_BLEND);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, accumTex);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            quad();
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, currentTex);
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, k);
+            quad();
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, accumTex);
+            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+            if (mode == 1) {
+                shaderPass(accumTex, 0, vx, vy, strength, MAX_TAPS);
+            } else if (mode == 2) {
+                shaderPass(accumTex, 0, vx, vy, strength, MAX_TAPS);
+                shaderPass(accumTex, 0, vx, vy, strength, MAX_TAPS);
+            } else if (mode == 3) {
+                shaderPass(accumTex, 1, vx, vy, strength, MAX_TAPS);
+            }
         }
 
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
@@ -176,6 +194,16 @@ public class MotionBlur {
         GL20.glUniform1f(uStr, strength);
         GL20.glUniform1f(uSamp, Math.max(2, samples));
         GL20.glUniform1i(uKind, kind);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
+        quad();
+        GL20.glUseProgram(0);
+    }
+
+    private void boxBlurPass(int tex, float radius, int w, int h) {
+        GL20.glUseProgram(boxProgram);
+        GL20.glUniform1i(bTex, 0);
+        GL20.glUniform2f(bTexel, 1.0F / (float) w, 1.0F / (float) h);
+        GL20.glUniform1f(bRadius, radius);
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
         quad();
         GL20.glUseProgram(0);
@@ -236,6 +264,9 @@ public class MotionBlur {
             if (program == 0) {
                 buildShader();
             }
+            if (boxProgram == 0) {
+                buildBoxShader();
+            }
             primed = false;
         } catch (Throwable t) {
             supported = false;
@@ -293,6 +324,33 @@ public class MotionBlur {
             GL20.glDeleteShader(fs);
         } catch (Throwable t) {
             shaderReady = false;
+        }
+    }
+
+    private void buildBoxShader() {
+        try {
+            int vs = GL20.glCreateShader(GL20.GL_VERTEX_SHADER);
+            GL20.glShaderSource(vs, VSH);
+            GL20.glCompileShader(vs);
+            int fs = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
+            GL20.glShaderSource(fs, BOX_FSH);
+            GL20.glCompileShader(fs);
+            int p = GL20.glCreateProgram();
+            GL20.glAttachShader(p, vs);
+            GL20.glAttachShader(p, fs);
+            GL20.glLinkProgram(p);
+            boolean ok = GL20.glGetShaderi(vs, GL20.GL_COMPILE_STATUS) != 0
+                && GL20.glGetShaderi(fs, GL20.GL_COMPILE_STATUS) != 0
+                && GL20.glGetProgrami(p, GL20.GL_LINK_STATUS) != 0;
+            if (ok) {
+                boxProgram = p;
+                bTex = GL20.glGetUniformLocation(boxProgram, "tex");
+                bTexel = GL20.glGetUniformLocation(boxProgram, "texel");
+                bRadius = GL20.glGetUniformLocation(boxProgram, "radius");
+            }
+            GL20.glDeleteShader(vs);
+            GL20.glDeleteShader(fs);
+        } catch (Throwable t) {
         }
     }
 }
