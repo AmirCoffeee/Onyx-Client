@@ -1,4 +1,4 @@
-package ir.local.novoid;
+package top.onyxranked.client;
 
 import java.io.IOException;
 import net.minecraft.client.gui.GuiButton;

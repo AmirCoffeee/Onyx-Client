@@ -1,4 +1,4 @@
-package ir.local.novoid;
+package top.onyxranked.client;
 
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
