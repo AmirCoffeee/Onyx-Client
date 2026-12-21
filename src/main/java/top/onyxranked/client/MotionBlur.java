@@ -9,11 +9,11 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 
 public class MotionBlur {
-    public static final int MAX_FRAMES = 8;
+    public static final int MAX_FRAMES = 16;
     public static final String[] MODE_NAMES = {"Shader-Free", "GLSL Shader", "Hybrid", "Velocity"};
     public static final String[] PRESET_NAMES = {"LIGHT", "MEDIUM", "STRONG", "EXTREME"};
     public static final int[][] PRESETS = {{1, 35}, {2, 45}, {3, 60}, {4, 75}};
-    private static final int MAX_TAPS = 16;
+    private static final int MAX_TAPS = 24;
 
     private final Minecraft mc = Minecraft.func_71410_x();
     private int[] textures;
@@ -42,7 +42,7 @@ public class MotionBlur {
         "void main(){ vec2 uv = gl_TexCoord[0].xy; vec4 base = texture2D(tex, uv);" +
         " vec4 sum = vec4(0.0); float c = 0.0;" +
         " for(int i=0;i<" + MAX_TAPS + ";i++){ if(float(i) >= samp) break;" +
-        " float t = (float(i)+1.0)/samp; vec2 o = kind==1 ? (uv-vec2(0.5))*t*str*1.2 : vel*t;" +
+        " float t = (float(i)+1.0)/samp; vec2 o = kind==1 ? (uv-vec2(0.5))*t*str*1.2 : vel*t*str*4.0;" +
         " sum += texture2D(tex, uv + o); c += 1.0; } sum /= max(c,1.0);" +
         " gl_FragColor = vec4(mix(base.rgb, sum.rgb, clamp(str,0.0,1.0)), 1.0); }";
 
@@ -84,8 +84,8 @@ public class MotionBlur {
         float strength = Settings.motionBlurStrength;
         if (strength < 0.05F) {
             strength = 0.05F;
-        } else if (strength > 0.95F) {
-            strength = 0.95F;
+        } else if (strength > 1.0F) {
+            strength = 1.0F;
         }
 
         computeVelocity();
