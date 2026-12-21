@@ -66,7 +66,7 @@ public class Settings {
         motionBlurMode = Math.floorMod(parse(properties.getProperty("motionBlurMode", "2")), 4);
         preset = Math.floorMod(parse(properties.getProperty("preset", "0")), 4);
         motionBlurFrames = Math.min(MotionBlur.MAX_FRAMES, Math.max(1, parse(properties.getProperty("motionBlurFrames", "3"))));
-        motionBlurStrength = clamp(parseFloat(properties.getProperty("motionBlurStrength", "0.6")), 0.05F, 0.95F);
+        motionBlurStrength = clamp(parseFloat(properties.getProperty("motionBlurStrength", "0.6")), 0.05F, 1.0F);
         radius = Math.floorMod(parse(properties.getProperty("radius", "2")), 4);
         accent = Math.floorMod(parse(properties.getProperty("accent")), 4);
         shade = Math.floorMod(parse(properties.getProperty("shade")), 4);

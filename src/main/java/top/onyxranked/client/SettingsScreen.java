@@ -108,9 +108,9 @@ public class SettingsScreen extends GuiScreen {
         } else if (id == 23) {
             Settings.motionBlurMenus = !Settings.motionBlurMenus;
         } else if (id == 18) {
-            Settings.motionBlurStrength = clamp(Settings.motionBlurStrength - 0.05F, 0.05F, 0.95F);
+            Settings.motionBlurStrength = clamp(Settings.motionBlurStrength - 0.05F, 0.05F, 1.0F);
         } else if (id == 19) {
-            Settings.motionBlurStrength = clamp(Settings.motionBlurStrength + 0.05F, 0.05F, 0.95F);
+            Settings.motionBlurStrength = clamp(Settings.motionBlurStrength + 0.05F, 0.05F, 1.0F);
         } else if (id == 20) {
             Settings.motionBlurFrames = Math.min(MotionBlur.MAX_FRAMES, Math.max(1, Settings.motionBlurFrames - 1));
         } else if (id == 21) {
