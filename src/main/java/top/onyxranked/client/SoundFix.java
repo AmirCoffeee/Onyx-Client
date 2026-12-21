@@ -14,7 +14,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import paulscode.sound.SoundSystem;
 
-public class SoundFix {
+public final class SoundFix {
     private static final int DELAY = 40;
     private final Deque<Pending> pending = new ArrayDeque<Pending>();
     private int tick;
@@ -27,8 +27,7 @@ public class SoundFix {
         }
         try {
             purge(mc.func_147118_V());
-        } catch (ReflectiveOperationException e) {
-            e.printStackTrace();
+        } catch (Throwable t) {
         }
     }
 
@@ -38,20 +37,24 @@ public class SoundFix {
             return;
         }
         tick++;
+        if (pending.isEmpty() || tick - pending.peek().tick < DELAY) {
+            return;
+        }
+        SoundSystem current = resolveCurrentSystem();
         while (!pending.isEmpty() && tick - pending.peek().tick >= DELAY) {
             Pending next = pending.poll();
-            next.system.removeSource(next.id);
+            if (current == null || next.system != current) {
+                continue;
+            }
+            try {
+                current.removeSource(next.id);
+            } catch (Throwable t) {
+            }
         }
     }
 
     private void purge(SoundHandler handler) throws ReflectiveOperationException {
-        SoundManager manager = null;
-        for (Field field : SoundHandler.class.getDeclaredFields()) {
-            if (field.getType() == SoundManager.class) {
-                field.setAccessible(true);
-                manager = (SoundManager) field.get(handler);
-            }
-        }
+        SoundManager manager = resolveManager(handler);
         if (manager == null) {
             return;
         }
@@ -71,11 +74,55 @@ public class SoundFix {
         }
         for (Iterator<?> ids = playing.keySet().iterator(); ids.hasNext(); ) {
             String id = (String) ids.next();
-            if (!system.playing(id)) {
+            boolean isPlaying;
+            try {
+                isPlaying = system.playing(id);
+            } catch (Throwable t) {
+                continue;
+            }
+            if (!isPlaying) {
                 ids.remove();
                 pending.add(new Pending(system, id, tick));
             }
         }
+    }
+
+    private static SoundSystem resolveCurrentSystem() {
+        try {
+            Minecraft mc = Minecraft.func_71410_x();
+            if (mc == null) {
+                return null;
+            }
+            SoundManager manager = resolveManager(mc.func_147118_V());
+            return manager == null ? null : resolveSystem(manager);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static SoundManager resolveManager(SoundHandler handler) throws ReflectiveOperationException {
+        if (handler == null) {
+            return null;
+        }
+        SoundManager manager = null;
+        for (Field field : SoundHandler.class.getDeclaredFields()) {
+            if (field.getType() == SoundManager.class) {
+                field.setAccessible(true);
+                manager = (SoundManager) field.get(handler);
+            }
+        }
+        return manager;
+    }
+
+    private static SoundSystem resolveSystem(SoundManager manager) throws ReflectiveOperationException {
+        for (Field field : SoundManager.class.getDeclaredFields()) {
+            field.setAccessible(true);
+            Object value = field.get(manager);
+            if (value instanceof SoundSystem) {
+                return (SoundSystem) value;
+            }
+        }
+        return null;
     }
 
     private static boolean isPlaying(Map<?, ?> map) {
@@ -86,7 +133,7 @@ public class SoundFix {
         return entry.getKey() instanceof String && !(entry.getValue() instanceof Integer);
     }
 
-    private static class Pending {
+    private static final class Pending {
         private final SoundSystem system;
         private final String id;
         private final int tick;
