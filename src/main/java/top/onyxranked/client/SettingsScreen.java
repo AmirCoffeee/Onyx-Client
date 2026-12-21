@@ -16,6 +16,7 @@ public class SettingsScreen extends GuiScreen {
     private GuiButton fullbright;
     private GuiButton motionBlur;
     private GuiButton mbMode;
+    private GuiButton mbMenus;
     private GuiButton mbStrDown;
     private GuiButton mbStrUp;
     private GuiButton mbFrDown;
@@ -48,12 +49,14 @@ public class SettingsScreen extends GuiScreen {
         field_146292_n.add(fullbright);
         motionBlur = new GuiButton(16, left, 256, 96, 20, "");
         mbMode = new GuiButton(17, left + 102, 256, 96, 20, "");
+        mbMenus = new GuiButton(23, left + 204, 256, 96, 20, "");
         mbStrDown = new GuiButton(18, left, 280, 64, 20, "-");
         mbStrUp = new GuiButton(19, left + 68, 280, 64, 20, "+");
         mbFrDown = new GuiButton(20, left + 136, 280, 64, 20, "-");
         mbFrUp = new GuiButton(21, left + 204, 280, 64, 20, "+");
         field_146292_n.add(motionBlur);
         field_146292_n.add(mbMode);
+        field_146292_n.add(mbMenus);
         field_146292_n.add(mbStrDown);
         field_146292_n.add(mbStrUp);
         field_146292_n.add(mbFrDown);
@@ -74,6 +77,7 @@ public class SettingsScreen extends GuiScreen {
         fullbright.field_146126_j = "FULLBRIGHT: " + (Settings.fullbright ? "ON" : "OFF");
         motionBlur.field_146126_j = "MOTION BLUR: " + (Settings.motionBlur ? "ON" : "OFF");
         mbMode.field_146126_j = "MB MODE: " + MotionBlur.MODE_NAMES[Settings.motionBlurMode % MotionBlur.MODE_NAMES.length];
+        mbMenus.field_146126_j = "MB MENU: " + (Settings.motionBlurMenus ? "ON" : "OFF");
     }
 
     private void sync() {
@@ -101,6 +105,8 @@ public class SettingsScreen extends GuiScreen {
         } else if (id == 17) {
             Settings.motionBlurMode = (Settings.motionBlurMode + 1) % MotionBlur.MODE_NAMES.length;
             MotionBlur.applyPreset(Settings.motionBlurMode);
+        } else if (id == 23) {
+            Settings.motionBlurMenus = !Settings.motionBlurMenus;
         } else if (id == 18) {
             Settings.motionBlurStrength = clamp(Settings.motionBlurStrength - 0.05F, 0.05F, 0.95F);
         } else if (id == 19) {

@@ -25,6 +25,7 @@ public class Settings {
     public static boolean particles = true;
     public static boolean fullbright = true;
     public static boolean motionBlur;
+    public static boolean motionBlurMenus = true;
     public static int motionBlurMode = 2;
     public static int preset;
     public static int motionBlurFrames = 3;
@@ -61,6 +62,7 @@ public class Settings {
         particles = flag(properties, "particles");
         fullbright = flag(properties, "fullbright");
         motionBlur = flag(properties, "motionBlur");
+        motionBlurMenus = flag(properties, "motionBlurMenus");
         motionBlurMode = Math.floorMod(parse(properties.getProperty("motionBlurMode", "2")), 4);
         preset = Math.floorMod(parse(properties.getProperty("preset", "0")), 4);
         motionBlurFrames = Math.min(MotionBlur.MAX_FRAMES, Math.max(1, parse(properties.getProperty("motionBlurFrames", "3"))));
@@ -87,6 +89,7 @@ public class Settings {
         properties.setProperty("particles", String.valueOf(particles));
         properties.setProperty("fullbright", String.valueOf(fullbright));
         properties.setProperty("motionBlur", String.valueOf(motionBlur));
+        properties.setProperty("motionBlurMenus", String.valueOf(motionBlurMenus));
         properties.setProperty("motionBlurMode", String.valueOf(motionBlurMode));
         properties.setProperty("preset", String.valueOf(preset));
         properties.setProperty("motionBlurFrames", String.valueOf(motionBlurFrames));
