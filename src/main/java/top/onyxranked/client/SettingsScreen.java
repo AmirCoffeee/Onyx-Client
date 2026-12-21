@@ -102,6 +102,7 @@ public class SettingsScreen extends GuiScreen {
             Settings.fullbright = !Settings.fullbright;
         } else if (id == 16) {
             Settings.motionBlur = !Settings.motionBlur;
+            MotionBlur.reset();
         } else if (id == 17) {
             Settings.motionBlurMode = (Settings.motionBlurMode + 1) % MotionBlur.MODE_NAMES.length;
             MotionBlur.applyPreset(Settings.motionBlurMode);
