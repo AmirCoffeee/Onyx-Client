@@ -1,0 +1,151 @@
+package ir.local.novoid;
+
+import java.io.IOException;
+import net.minecraft.client.gui.GuiButton;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
+import org.lwjgl.input.Keyboard;
+
+public class SettingsScreen extends GuiScreen {
+    private final GuiTextField[] texts = new GuiTextField[Settings.SLOTS];
+    private final GuiButton[] keys = new GuiButton[Settings.SLOTS];
+    private GuiTextField skin;
+    private GuiButton slim;
+    private GuiButton culling;
+    private GuiButton borderless;
+    private GuiButton fullbright;
+    private int waiting = -1;
+
+    @Override
+    public void func_73866_w_() {
+        Keyboard.enableRepeatEvents(true);
+        field_146292_n.clear();
+        int left = field_146294_l / 2 - 150;
+        for (int i = 0; i < Settings.SLOTS; i++) {
+            int y = 24 + i * 22;
+            keys[i] = new GuiButton(i, left, y, 70, 20, "");
+            field_146292_n.add(keys[i]);
+            texts[i] = new GuiTextField(i, field_146289_q, left + 76, y + 2, 224, 16);
+            texts[i].func_146203_f(100);
+            texts[i].func_146180_a(Settings.TEXTS[i]);
+        }
+        skin = new GuiTextField(Settings.SLOTS, field_146289_q, left + 36, 162, 264, 16);
+        skin.func_146203_f(256);
+        skin.func_146180_a(Settings.skinPath);
+        slim = new GuiButton(10, left, 184, 96, 20, "");
+        culling = new GuiButton(11, left + 102, 184, 96, 20, "");
+        borderless = new GuiButton(14, left, 208, 198, 20, "");
+        field_146292_n.add(slim);
+        field_146292_n.add(culling);
+        field_146292_n.add(borderless);
+        fullbright = new GuiButton(15, left, 232, 198, 20, "");
+        field_146292_n.add(fullbright);
+        field_146292_n.add(new GuiButton(12, left + 204, 184, 96, 20, "THEME"));
+        field_146292_n.add(new GuiButton(13, left + 204, 208, 96, 20, "DONE"));
+        refresh();
+    }
+
+    private void refresh() {
+        for (int i = 0; i < Settings.SLOTS; i++) {
+            int key = Settings.KEYS[i];
+            keys[i].field_146126_j = waiting == i ? "PRESS..." : key == 0 ? "NONE" : Keyboard.getKeyName(key);
+        }
+        slim.field_146126_j = "SLIM: " + (Settings.slim ? "ON" : "OFF");
+        culling.field_146126_j = "CULLING: " + (Settings.culling ? "ON" : "OFF");
+        borderless.field_146126_j = "BORDERLESS: " + (Settings.borderless ? "ON" : "OFF");
+        fullbright.field_146126_j = "FULLBRIGHT: " + (Settings.fullbright ? "ON" : "OFF");
+    }
+
+    private void sync() {
+        for (int i = 0; i < Settings.SLOTS; i++) {
+            Settings.TEXTS[i] = texts[i].func_146179_b();
+        }
+        Settings.skinPath = skin.func_146179_b();
+    }
+
+    @Override
+    protected void func_146284_a(GuiButton button) throws IOException {
+        int id = button.field_146127_k;
+        if (id < Settings.SLOTS) {
+            waiting = id;
+        } else if (id == 10) {
+            Settings.slim = !Settings.slim;
+        } else if (id == 11) {
+            Settings.culling = !Settings.culling;
+        } else if (id == 14) {
+            Settings.borderless = !Settings.borderless;
+        } else if (id == 15) {
+            Settings.fullbright = !Settings.fullbright;
+        } else if (id == 12) {
+            field_146297_k.func_147108_a(new ThemeScreen());
+            return;
+        } else if (id == 13) {
+            field_146297_k.func_147108_a(null);
+            return;
+        }
+        refresh();
+    }
+
+    @Override
+    protected void func_73869_a(char typed, int key) throws IOException {
+        if (waiting >= 0) {
+            if (key != Hotkeys.MENU_KEY) {
+                Settings.KEYS[waiting] = key == 1 ? 0 : key;
+                waiting = -1;
+                refresh();
+            }
+            return;
+        }
+        if (key == 1) {
+            field_146297_k.func_147108_a(null);
+            return;
+        }
+        for (GuiTextField field : texts) {
+            field.func_146201_a(typed, key);
+        }
+        skin.func_146201_a(typed, key);
+        sync();
+    }
+
+    @Override
+    protected void func_73864_a(int mouseX, int mouseY, int mouseButton) throws IOException {
+        super.func_73864_a(mouseX, mouseY, mouseButton);
+        for (GuiTextField field : texts) {
+            field.func_146192_a(mouseX, mouseY, mouseButton);
+        }
+        skin.func_146192_a(mouseX, mouseY, mouseButton);
+    }
+
+    @Override
+    public void func_73876_c() {
+        for (GuiTextField field : texts) {
+            field.func_146178_a();
+        }
+        skin.func_146178_a();
+    }
+
+    @Override
+    public void func_73863_a(int mouseX, int mouseY, float partialTicks) {
+        func_146276_q_();
+        func_73732_a(field_146289_q, "NOVOID SETTINGS", field_146294_l / 2, 10, 0xE0475B);
+        for (GuiTextField field : texts) {
+            field.func_146194_f();
+        }
+        func_73731_b(field_146289_q, "Skin", field_146294_l / 2 - 150, 166, 0xFFFFFF);
+        skin.func_146194_f();
+        super.func_73863_a(mouseX, mouseY, partialTicks);
+    }
+
+    @Override
+    public void func_146281_b() {
+        Keyboard.enableRepeatEvents(false);
+        sync();
+        Settings.save();
+        Skin.reload();
+    }
+
+    @Override
+    public boolean func_73868_f() {
+        return false;
+    }
+}
