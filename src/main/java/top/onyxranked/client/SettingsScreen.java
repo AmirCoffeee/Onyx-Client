@@ -14,6 +14,12 @@ public class SettingsScreen extends GuiScreen {
     private GuiButton culling;
     private GuiButton borderless;
     private GuiButton fullbright;
+    private GuiButton motionBlur;
+    private GuiButton mbMode;
+    private GuiButton mbStrDown;
+    private GuiButton mbStrUp;
+    private GuiButton mbFrDown;
+    private GuiButton mbFrUp;
     private int waiting = -1;
 
     @Override
@@ -40,6 +46,18 @@ public class SettingsScreen extends GuiScreen {
         field_146292_n.add(borderless);
         fullbright = new GuiButton(15, left, 232, 198, 20, "");
         field_146292_n.add(fullbright);
+        motionBlur = new GuiButton(16, left, 256, 96, 20, "");
+        mbMode = new GuiButton(17, left + 102, 256, 96, 20, "");
+        mbStrDown = new GuiButton(18, left, 280, 64, 20, "-");
+        mbStrUp = new GuiButton(19, left + 68, 280, 64, 20, "+");
+        mbFrDown = new GuiButton(20, left + 136, 280, 64, 20, "-");
+        mbFrUp = new GuiButton(21, left + 204, 280, 64, 20, "+");
+        field_146292_n.add(motionBlur);
+        field_146292_n.add(mbMode);
+        field_146292_n.add(mbStrDown);
+        field_146292_n.add(mbStrUp);
+        field_146292_n.add(mbFrDown);
+        field_146292_n.add(mbFrUp);
         field_146292_n.add(new GuiButton(12, left + 204, 184, 96, 20, "THEME"));
         field_146292_n.add(new GuiButton(13, left + 204, 208, 96, 20, "DONE"));
         refresh();
@@ -54,6 +72,8 @@ public class SettingsScreen extends GuiScreen {
         culling.field_146126_j = "CULLING: " + (Settings.culling ? "ON" : "OFF");
         borderless.field_146126_j = "BORDERLESS: " + (Settings.borderless ? "ON" : "OFF");
         fullbright.field_146126_j = "FULLBRIGHT: " + (Settings.fullbright ? "ON" : "OFF");
+        motionBlur.field_146126_j = "MOTION BLUR: " + (Settings.motionBlur ? "ON" : "OFF");
+        mbMode.field_146126_j = "MB MODE: " + MotionBlur.MODE_NAMES[Settings.motionBlurMode];
     }
 
     private void sync() {
@@ -76,6 +96,19 @@ public class SettingsScreen extends GuiScreen {
             Settings.borderless = !Settings.borderless;
         } else if (id == 15) {
             Settings.fullbright = !Settings.fullbright;
+        } else if (id == 16) {
+            Settings.motionBlur = !Settings.motionBlur;
+        } else if (id == 17) {
+            Settings.motionBlurMode = (Settings.motionBlurMode + 1) % MotionBlur.MODE_NAMES.length;
+            MotionBlur.applyPreset(Settings.motionBlurMode);
+        } else if (id == 18) {
+            Settings.motionBlurStrength = clamp(Settings.motionBlurStrength - 0.05F, 0.05F, 0.95F);
+        } else if (id == 19) {
+            Settings.motionBlurStrength = clamp(Settings.motionBlurStrength + 0.05F, 0.05F, 0.95F);
+        } else if (id == 20) {
+            Settings.motionBlurFrames = Math.min(4, Math.max(1, Settings.motionBlurFrames - 1));
+        } else if (id == 21) {
+            Settings.motionBlurFrames = Math.min(4, Math.max(1, Settings.motionBlurFrames + 1));
         } else if (id == 12) {
             field_146297_k.func_147108_a(new ThemeScreen());
             return;
@@ -133,6 +166,7 @@ public class SettingsScreen extends GuiScreen {
         }
         func_73731_b(field_146289_q, "Skin", field_146294_l / 2 - 150, 166, 0xFFFFFF);
         skin.func_146194_f();
+        func_73731_b(field_146289_q, "Strength " + String.format("%.2f", Settings.motionBlurStrength) + "   Frames " + Settings.motionBlurFrames, field_146294_l / 2, 306, 0xCCCCCC);
         super.func_73863_a(mouseX, mouseY, partialTicks);
     }
 
@@ -147,5 +181,9 @@ public class SettingsScreen extends GuiScreen {
     @Override
     public boolean func_73868_f() {
         return false;
+    }
+
+    private static float clamp(float value, float low, float high) {
+        return value < low ? low : (value > high ? high : value);
     }
 }

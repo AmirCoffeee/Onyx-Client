@@ -21,6 +21,7 @@ public class NoVoid {
         MinecraftForge.EVENT_BUS.register(new Borderless());
         MinecraftForge.EVENT_BUS.register(new Theme());
         MinecraftForge.EVENT_BUS.register(new Fullbright());
+        MinecraftForge.EVENT_BUS.register(new MotionBlur());
         MinecraftForge.EVENT_BUS.register(new SoundFix());
         MinecraftForge.EVENT_BUS.register(new PauseMenu());
     }

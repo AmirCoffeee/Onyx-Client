@@ -24,6 +24,10 @@ public class Settings {
     public static boolean background = true;
     public static boolean particles = true;
     public static boolean fullbright = true;
+    public static boolean motionBlur;
+    public static int motionBlurMode = 2;
+    public static int motionBlurFrames = 3;
+    public static float motionBlurStrength = 0.6F;
     public static int radius = 2;
     public static int accent;
     public static int shade;
@@ -55,6 +59,10 @@ public class Settings {
         background = flag(properties, "background");
         particles = flag(properties, "particles");
         fullbright = flag(properties, "fullbright");
+        motionBlur = flag(properties, "motionBlur");
+        motionBlurMode = Math.floorMod(parse(properties.getProperty("motionBlurMode", "2")), 4);
+        motionBlurFrames = Math.min(4, Math.max(1, parse(properties.getProperty("motionBlurFrames", "3"))));
+        motionBlurStrength = clamp(parseFloat(properties.getProperty("motionBlurStrength", "0.6")), 0.05F, 0.95F);
         radius = Math.floorMod(parse(properties.getProperty("radius", "2")), 4);
         accent = Math.floorMod(parse(properties.getProperty("accent")), 4);
         shade = Math.floorMod(parse(properties.getProperty("shade")), 4);
@@ -76,6 +84,10 @@ public class Settings {
         properties.setProperty("background", String.valueOf(background));
         properties.setProperty("particles", String.valueOf(particles));
         properties.setProperty("fullbright", String.valueOf(fullbright));
+        properties.setProperty("motionBlur", String.valueOf(motionBlur));
+        properties.setProperty("motionBlurMode", String.valueOf(motionBlurMode));
+        properties.setProperty("motionBlurFrames", String.valueOf(motionBlurFrames));
+        properties.setProperty("motionBlurStrength", String.valueOf(motionBlurStrength));
         properties.setProperty("radius", String.valueOf(radius));
         properties.setProperty("accent", String.valueOf(accent));
         properties.setProperty("shade", String.valueOf(shade));
@@ -97,6 +109,18 @@ public class Settings {
             return value == null ? 0 : Integer.parseInt(value);
         } catch (NumberFormatException e) {
             return 0;
+        }
+    }
+
+    private static float clamp(float value, float low, float high) {
+        return value < low ? low : (value > high ? high : value);
+    }
+
+    private static float parseFloat(String value) {
+        try {
+            return value == null ? 0.0F : Float.parseFloat(value);
+        } catch (NumberFormatException e) {
+            return 0.0F;
         }
     }
 }
